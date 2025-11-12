@@ -155,6 +155,7 @@ with pd.ExcelWriter(EXCEL_PATH, engine='openpyxl', mode='a') as writer:
         sim_w.iloc[:h].to_excel(writer, sheet_name=f'wind_sim_{h}y')
 
 # ========== 5) Grafy a PDF report ==========
+
 def plot_ensemble_years(sims_df, historic_annual, varname, unit, title):
     years = sims_df.index
     median = sims_df.median(axis=1)
@@ -162,10 +163,9 @@ def plot_ensemble_years(sims_df, historic_annual, varname, unit, title):
     q95 = sims_df.quantile(0.95, axis=1)
 
     fig, ax = plt.subplots(figsize=(8,4))
-    # historické roční průměry
     ax.plot(historic_annual.index.year, historic_annual.values, label='historie', marker='o', linewidth=1)
     ax.plot(years, median, label='sim median', linestyle='-')
-    ax.fill_between(years, q05, q95, alpha=0.3, label='5-95% interval')
+    ax.fill_between(years, q05, q95, alpha=0.3, label='5–95 % interval')
     ax.set_title(title)
     ax.set_xlabel('Rok')
     ax.set_ylabel(f"{varname} ({unit})")
@@ -173,38 +173,64 @@ def plot_ensemble_years(sims_df, historic_annual, varname, unit, title):
     ax.grid(True)
     return fig
 
+
 with PdfPages(PDF_PATH) as pdf:
-    # úvodní stránka
+    # === Titulní stránka ===
     plt.figure(figsize=(8,11))
-    plt.text(0.1, 0.9, "Brno - Klimatické scénáře", fontsize=20)
+    plt.text(0.1, 0.9, "Brno – Klimatické scénáře", fontsize=20)
     plt.text(0.1, 0.85, f"Generováno: {datetime.now().strftime('%Y-%m-%d %H:%M')}")
     plt.text(0.1, 0.78, f"Stanice: {st_id}")
-    plt.text(0.1, 0.7, "Metodika: lineární trend + AR(1)/bootstrap reziduí, Monte-Carlo ensemble")
+    plt.text(0.1, 0.7, "Metodika: lineární trend + AR(1)/bootstrap reziduí, Monte Carlo ensemble")
     plt.axis('off')
     pdf.savefig()
     plt.close()
 
-    # Teplota
-    fig = plot_ensemble_years(
-        sim_t.iloc[:max(HORIZONS)],
-        annual['tavg'],
-        'Teplota', '°C',
-        'Roční průměrná teplota - historie + scénáře'
-    )
-    pdf.savefig(fig)
-    plt.close(fig)
+    # === Grafy pro jednotlivé horizonty ===
+    for horizon in HORIZONS:
+        # Teplota
+        fig_t = plot_ensemble_years(
+            sim_t.iloc[:horizon],
+            annual['tavg'],
+            'Teplota', '°C',
+            f'Roční průměrná teplota – scénář {horizon} let'
+        )
+        pdf.savefig(fig_t)
+        plt.close(fig_t)
 
-    # Přidej textovou stránku s interpretací a omezeními
+        # Vítr
+        fig_w = plot_ensemble_years(
+            sim_w.iloc[:horizon],
+            annual['wspd'],
+            'Rychlost větru', 'm/s',
+            f'Roční průměrná rychlost větru – scénář {horizon} let'
+        )
+        pdf.savefig(fig_w)
+        plt.close(fig_w)
+
+        # (Volitelné – přidej i srážky)
+        # fig_p = plot_ensemble_years(
+        #     sim_p.iloc[:horizon],
+        #     annual['prcp'],
+        #     'Srážky', 'mm/rok',
+        #     f'Roční úhrn srážek – scénář {horizon} let'
+        # )
+        # pdf.savefig(fig_p)
+        # plt.close(fig_p)
+
+    # === Stránka s interpretací a omezeními ===
     plt.figure(figsize=(8,11))
     txt = []
     txt.append("Interpretace a omezení:")
-    txt.append("- Model kombinuje lineární trend (odhadnutý z historických ročních průměrů) a stochastic component (AR(1) nebo bootstrap z historických reziduí).")
-    txt.append("- 10leté scénáře: relativně užitečné pro plánování pokud trend je robustní a variance stacionární.")
-    txt.append("- 100leté scénáře: užitečné pro hrubou orientaci; nutno zohlednit klimatické modely (CMIP6/SSP) pro větší spolehlivost.")
-    txt.append("- 1000leté extrapolace: prakticky neinformativní a velmi spekulativní; dominují nelineární procesy, změna hranic, lidské zásahy a klimatické nerovnováhy.")
-    txt.append("- Další omezení: kvalita dat, homogenizace staničních záznamů, urban heat island (Brno město vs. letiště), změny v měřicích postupech.")
-    plt.text(0.05, 0.95, "\n".join(txt), fontsize=10)
+    txt.append("- Model kombinuje lineární trend (odhadnutý z historických ročních průměrů) a stochastickou komponentu (AR(1) nebo bootstrap z reziduí).")
+    txt.append("- 10leté scénáře: relativně užitečné pro plánování, pokud je trend robustní a variabilita stacionární.")
+    txt.append("- 100leté scénáře: orientační; vhodné porovnávat s projekcemi CMIP6/SSP.")
+    txt.append("- 1000leté extrapolace: pouze ilustrativní, fyzikálně nereálné (nepředstavují reálnou predikci).")
+    txt.append("- Omezení: kvalita dat, homogenizace, urban heat island, změny v měření, neznámé zpětné vazby klimatu.")
+    plt.text(0.05, 0.95, "\n".join(txt), fontsize=10, va='top')
     plt.axis('off')
-    pdf.savefig(); plt.close()
+    pdf.savefig()
+    plt.close()
 
-print("Hotovo. Excel:", EXCEL_PATH, "PDF:", PDF_PATH)
+print("✅ Hotovo. Výstupy v:")
+print("Excel:", EXCEL_PATH)
+print("PDF:", PDF_PATH)
